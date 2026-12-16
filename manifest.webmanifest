@@ -1,0 +1,26 @@
+{
+  "name": "BeatCheck – Spotify Musik-Quiz",
+  "short_name": "BeatCheck",
+  "description": "Musik-Quiz-App für Spotify mit eigenen Startzeiten und stufenweiser Spielzeit-Steigerung (10s → 15s → 20s …).",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#141311",
+  "theme_color": "#141311",
+  "lang": "de",
+  "icons": [
+    {
+      "src": "./assets/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./assets/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

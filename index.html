@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>BeatCheck – Spotify Musik-Quiz</title>
+  <meta name="description" content="Dein persönliches Spotify Musik-Quiz: Eigene Startzeiten festlegen, Songs ab 10 Sekunden stufenweise länger abspielen (10s → 15s → 20s …), Auflösung schützen und Team-Punkte zählen." />
+  <meta name="theme-color" content="#131210" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/png" href="./assets/icon-192.png" />
+  <link rel="apple-touch-icon" href="./assets/icon-512.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top App Header -->
+    <header class="app-header">
+      <div class="brand">
+        <img src="./assets/icon-192.png" alt="BeatCheck Logo" class="brand-logo" width="34" height="34" />
+        <div class="brand-text">
+          <h1>BeatCheck</h1>
+          <span id="mode-indicator" class="mode-caption">Demo-Modus</span>
+        </div>
+      </div>
+      <button id="header-device-btn" class="device-chip" type="button" title="Wiedergabegerät wählen">
+        <span class="status-dot" id="header-device-dot"></span>
+        <span id="header-device-label">Demo-Audio</span>
+      </button>
+    </header>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+    <!-- Main View Container -->
+    <main class="app-main">
+      <!-- ==================== TAB 1: LIVE QUIZ ==================== -->
+      <section id="view-quiz" class="view active" aria-label="Live Quiz">
+        <!-- Playlist & Session Control Bar -->
+        <div class="toolbar-row">
+          <div class="select-wrap">
+            <label for="quiz-playlist-select" class="sr-only">Quiz-Playlist auswählen</label>
+            <select id="quiz-playlist-select" class="select-input"></select>
+          </div>
+          <button id="btn-open-queue" class="icon-btn" type="button" title="Song-Übersicht öffnen" aria-label="Song-Übersicht öffnen">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+          </button>
+          <button id="btn-reshuffle" class="icon-btn" type="button" title="Playlist neu mischen" aria-label="Playlist neu mischen">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>
+          </button>
+        </div>
+
+        <!-- Quiz Progress Strip -->
+        <div class="progress-strip">
+          <div class="progress-meta">
+            <span id="quiz-progress-text" class="progress-title">Song 1 von 8</span>
+            <span id="quiz-played-count" class="progress-sub">0 gespielt</span>
+          </div>
+          <div class="progress-track" aria-hidden="true">
+            <div id="quiz-progress-fill" class="progress-fill" style="width: 0%"></div>
+          </div>
+        </div>
+
+        <!-- Main Quiz Stage Card -->
+        <article class="stage-card" id="quiz-stage-card">
+          <div class="stage-top">
+            <div class="stage-badges">
+              <span id="stage-level-badge" class="badge badge-amber">Stufe 1 · 10 Sek.</span>
+              <span id="stage-offset-badge" class="badge badge-muted">Ab 0:00</span>
+            </div>
+            <button id="btn-reset-stage" class="text-btn" type="button" title="Dauer wieder auf Startwert zurücksetzen" hidden>
+              Zurück auf 10s
+            </button>
+          </div>
+
+          <!-- Mystery / Reveal Visual Area -->
+          <div class="stage-visual" id="stage-visual">
+            <!-- Mystery Ring State -->
+            <div class="mystery-display" id="mystery-display">
+              <div class="timer-ring-wrap" id="timer-ring-wrap">
+                <svg class="timer-ring" viewBox="0 0 180 180" aria-hidden="true">
+                  <circle class="timer-ring-bg" cx="90" cy="90" r="80" />
+                  <circle class="timer-ring-fg" id="timer-ring-fg" cx="90" cy="90" r="80" stroke-dasharray="502.65" stroke-dashoffset="0" />
+                </svg>
+                <div class="timer-center">
+                  <div class="timer-seconds" id="timer-seconds">10 s</div>
+                  <div class="timer-status" id="timer-status">Bereit zum Abspielen</div>
+                  <div class="equalizer" id="quiz-equalizer" aria-hidden="true">
+                    <span></span><span></span><span></span><span></span>
+                  </div>
+                </div>
+              </div>
+              <p class="mystery-hint" id="mystery-hint">Titel &amp; Interpret sind verdeckt</p>
+            </div>
+
+            <!-- Revealed Track State -->
+            <div class="reveal-display" id="reveal-display" hidden>
+              <div class="reveal-artwork-wrap">
+                <img id="reveal-cover" class="reveal-cover" src="" alt="Album Cover" />
+              </div>
+              <div class="reveal-info">
+                <div class="reveal-label">Auflösung</div>
+                <h2 id="reveal-title" class="reveal-title">—</h2>
+                <p id="reveal-artist" class="reveal-artist">—</p>
+                <p id="reveal-album" class="reveal-album">—</p>
+              </div>
+              <div class="reveal-timer-bar" id="reveal-timer-bar" hidden>
+                <div class="reveal-timer-fill" id="reveal-timer-fill"></div>
+                <span class="reveal-timer-text" id="reveal-timer-text">10,0 s</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Primary Playback & Escalation Actions -->
+          <div class="stage-primary-actions">
+            <button id="btn-play-clip" class="btn btn-primary btn-lg" type="button">
+              <svg id="icon-play-clip" width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+              <span id="label-play-clip">Abspielen (10s)</span>
+            </button>
+
+            <button id="btn-extend-clip" class="btn btn-amber btn-lg" type="button">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+              <span id="label-extend-clip">Länger: 15s (+5s)</span>
+            </button>
+          </div>
+
+          <!-- Secondary Quizmaster Controls -->
+          <div class="stage-secondary-actions">
+            <button id="btn-toggle-reveal" class="btn btn-surface" type="button">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+              <span id="label-toggle-reveal">Auflösung</span>
+            </button>
+
+            <button id="btn-play-full" class="btn btn-surface" type="button" title="Song ohne automatischen Stopp weiterlaufen lassen">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21 5 3"/><line x1="19" y1="5" x2="19" y2="19"/></svg>
+              <span id="label-play-full">Durchlaufen</span>
+            </button>
+
+            <button id="btn-next-song" class="btn btn-surface" type="button">
+              <span>Nächster</span>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+            </button>
+          </div>
+        </article>
+
+        <!-- Empty Playlist State (hidden when tracks exist) -->
+        <div id="quiz-empty-state" class="empty-card" hidden>
+          <h2>Keine Songs geladen</h2>
+          <p id="quiz-empty-msg">Wähle oben eine Playlist aus oder verbinde deinen Spotify-Account im Tab „Setup“.</p>
+          <button id="btn-empty-go-setup" class="btn btn-primary" type="button">Zum Setup</button>
+        </div>
+
+        <!-- Quick Scoreboard directly in Live Quiz -->
+        <section class="quick-scoreboard" aria-label="Schneller Punktezähler">
+          <div class="section-header-inline">
+            <h2>Punktestand</h2>
+            <span id="suggested-points-hint" class="hint-pill">Vorschlag: +3 Pkt.</span>
+          </div>
+          <div id="quiz-teams-list" class="quick-teams-grid"></div>
+        </section>
+      </section>
+
+      <!-- ==================== TAB 2: VORBEREITEN ==================== -->
+      <section id="view-prep" class="view" aria-label="Songs vorbereiten" hidden>
+        <div class="section-intro">
+          <h2>Startzeiten vorbereiten</h2>
+          <p>Wähle pro Song genau die Stelle aus (z. B. den Refrain), ab der deine 10 Sekunden im Quiz starten sollen.</p>
+        </div>
+
+        <div class="toolbar-row">
+          <div class="select-wrap">
+            <label for="prep-playlist-select" class="sr-only">Playlist zum Vorbereiten</label>
+            <select id="prep-playlist-select" class="select-input"></select>
+          </div>
+          <button id="btn-prep-refresh" class="icon-btn" type="button" title="Playlists &amp; Songs neu laden" aria-label="Playlists neu laden">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+          </button>
+        </div>
+
+        <div class="prep-filter-row">
+          <div class="search-wrap">
+            <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input id="prep-search-input" type="search" class="text-input search-input" placeholder="Song oder Interpret suchen…" />
+          </div>
+          <span id="prep-configured-count" class="badge badge-muted">0 / 0 gesetzt</span>
+        </div>
+
+        <div id="prep-tracks-list" class="prep-tracks-list"></div>
+      </section>
+
+      <!-- ==================== TAB 3: TEAMS ==================== -->
+      <section id="view-teams" class="view" aria-label="Teams und Punkte" hidden>
+        <div class="section-intro">
+          <h2>Teams &amp; Punktezähler</h2>
+          <p>Lege Teams für deinen Quizabend an, vergib Punkte und behalte die Rangliste im Blick.</p>
+        </div>
+
+        <form id="add-team-form" class="add-team-card">
+          <div class="add-team-row">
+            <input id="new-team-name" type="text" class="text-input" placeholder="Teamname (z. B. Ohrwürmer)" maxlength="32" required />
+            <button type="submit" class="btn btn-primary">Hinzufügen</button>
+          </div>
+          <div id="team-color-picker" class="color-picker" role="radiogroup" aria-label="Teamfarbe wählen"></div>
+        </form>
+
+        <div id="teams-full-list" class="teams-full-list"></div>
+
+        <div class="teams-footer-actions">
+          <button id="btn-reset-scores" class="btn btn-surface" type="button">Alle Punkte auf 0 setzen</button>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 4: SETUP & EINSTELLUNGEN ==================== -->
+      <section id="view-setup" class="view" aria-label="Spotify Setup und Einstellungen" hidden>
+        <div class="section-intro">
+          <h2>Spotify &amp; Einstellungen</h2>
+          <p>Verbinde deinen Spotify-Premium-Account oder teste erst einmal im integrierten Demo-Modus.</p>
+        </div>
+
+        <!-- Mode Switch -->
+        <div class="settings-card">
+          <div class="card-header-row">
+            <div>
+              <h3>Betriebsmodus</h3>
+              <p class="card-sub">Wechsle jederzeit zwischen echtem Spotify und Demo-Songs.</p>
+            </div>
+          </div>
+          <div class="segmented-control" role="group" aria-label="Modus wählen">
+            <button id="btn-mode-demo" class="seg-btn" type="button">Demo-Modus</button>
+            <button id="btn-mode-spotify" class="seg-btn" type="button">Spotify (Live)</button>
+          </div>
+        </div>
+
+        <!-- Spotify Connection Card -->
+        <div class="settings-card">
+          <div class="card-header-row">
+            <div>
+              <h3>Spotify-Verbindung</h3>
+              <p class="card-sub" id="spotify-status-text">Nicht verbunden</p>
+            </div>
+            <span id="spotify-status-badge" class="badge badge-muted">Getrennt</span>
+          </div>
+
+          <div id="spotify-connected-box" class="connected-box" hidden>
+            <div class="connected-user">
+              <strong id="spotify-user-name">—</strong>
+              <span id="spotify-user-plan" class="card-sub">Spotify Account</span>
+            </div>
+            <button id="btn-spotify-logout" class="btn btn-danger-subtle" type="button">Trennen</button>
+          </div>
+
+          <div class="setup-steps">
+            <div class="field-group">
+              <label class="field-label" for="redirect-uri-display">1. Redirect URI (im Spotify Developer Dashboard eintragen)</label>
+              <div class="copy-row">
+                <input id="redirect-uri-display" type="text" class="text-input mono-input" readonly />
+                <button id="btn-copy-redirect" class="btn btn-surface" type="button">Kopieren</button>
+              </div>
+            </div>
+
+            <div class="field-group">
+              <label class="field-label" for="spotify-client-id">2. Deine Spotify Client-ID</label>
+              <input id="spotify-client-id" type="text" class="text-input mono-input" placeholder="z. B. 4a8f12c9e7b14d..." autocomplete="off" spellcheck="false" />
+            </div>
+
+            <button id="btn-spotify-login" class="btn btn-primary btn-full" type="button">
+              Mit Spotify verbinden
+            </button>
+          </div>
+        </div>
+
+        <!-- Spotify Connect Devices Card -->
+        <div class="settings-card" id="devices-card">
+          <div class="card-header-row">
+            <div>
+              <h3>Wiedergabegerät (Spotify Connect)</h3>
+              <p class="card-sub">Wähle aus, worüber die Musik abgespielt wird.</p>
+            </div>
+            <button id="btn-refresh-devices" class="btn btn-surface btn-sm" type="button">Aktualisieren</button>
+          </div>
+          <div id="devices-list" class="devices-list">
+            <p class="muted-note">Verbinde dich zuerst mit Spotify, um deine aktiven Geräte zu sehen.</p>
+          </div>
+        </div>
+
+        <!-- Quiz Timing Settings -->
+        <div class="settings-card">
+          <h3>Quiz-Zeiten &amp; Punkte</h3>
+          <div class="settings-grid">
+            <div class="field-group">
+              <label class="field-label" for="setting-initial-sec">Startdauer (Sek.)</label>
+              <input id="setting-initial-sec" type="number" class="text-input" min="3" max="60" value="10" />
+            </div>
+            <div class="field-group">
+              <label class="field-label" for="setting-step-sec">Steigerung (+Sek.)</label>
+              <input id="setting-step-sec" type="number" class="text-input" min="1" max="30" value="5" />
+            </div>
+          </div>
+          <label class="toggle-row" for="setting-tiered-points">
+            <span>
+              <strong>Gestaffelte Punkte vorschlagen</strong>
+              <small>Stufe 1: +3 Pkt., Stufe 2: +2 Pkt., ab Stufe 3: +1 Pkt.</small>
+            </span>
+            <input id="setting-tiered-points" type="checkbox" class="toggle-input" checked />
+          </label>
+        </div>
+
+        <!-- Backup & Sync PC <-> Handy -->
+        <div class="settings-card">
+          <h3>Backup &amp; Übertragung (PC ↔ Handy)</h3>
+          <p class="card-sub">Alle Startzeiten, Teams und Einstellungen werden lokal gespeichert. Exportiere sie als Datei, um deine am PC vorbereiteten Startzeiten aufs Handy zu übernehmen.</p>
+          <div class="backup-actions">
+            <button id="btn-export-backup" class="btn btn-surface" type="button">Exportieren (.json)</button>
+            <label class="btn btn-surface file-btn" for="input-import-backup">
+              Importieren (.json)
+              <input id="input-import-backup" type="file" accept="application/json,.json" hidden />
+            </label>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Bottom Tab Navigation -->
+    <nav class="bottom-nav" aria-label="Hauptnavigation">
+      <button class="nav-item active" data-tab="quiz" id="nav-quiz" type="button">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polygon points="10 8 16 12 10 16 10 8"/></svg>
+        <span>Quiz</span>
+      </button>
+      <button class="nav-item" data-tab="prep" id="nav-prep" type="button">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+        <span>Vorbereiten</span>
+      </button>
+      <button class="nav-item" data-tab="teams" id="nav-teams" type="button">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+        <span>Teams</span>
+      </button>
+      <button class="nav-item" data-tab="setup" id="nav-setup" type="button">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        <span>Setup</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Queue / Played Overview Modal -->
+  <div id="queue-modal" class="modal-backdrop" hidden>
+    <div class="modal-sheet" role="dialog" aria-modal="true" aria-labelledby="queue-modal-title">
+      <div class="modal-header">
+        <div>
+          <h2 id="queue-modal-title">Song-Übersicht</h2>
+          <p id="queue-modal-sub" class="card-sub">Noch nicht gespielte Songs bleiben verdeckt.</p>
+        </div>
+        <button id="btn-close-queue" class="icon-btn" type="button" aria-label="Schließen">✕</button>
+      </div>
+      <div class="modal-actions-row">
+        <button id="btn-queue-shuffle" class="btn btn-surface btn-sm" type="button">Neu mischen</button>
+        <button id="btn-queue-reset" class="btn btn-surface btn-sm" type="button">Runde zurücksetzen</button>
+      </div>
+      <div id="queue-list" class="queue-list"></div>
+    </div>
+  </div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
