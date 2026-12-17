@@ -115,6 +115,14 @@
             </div>
           </div>
 
+          <!-- Unplayable Track Warning (only shown if Spotify blocks a track at runtime) -->
+          <div id="unplayable-banner" class="unplayable-banner" hidden>
+            <p id="unplayable-banner-msg">Dieser Song konnte von Spotify nicht abgespielt werden (evtl. gesperrt).</p>
+            <button id="btn-hide-current-track" class="btn btn-danger-subtle btn-sm" type="button">
+              Song dauerhaft ausblenden &amp; weiter
+            </button>
+          </div>
+
           <!-- Primary Playback & Escalation Actions -->
           <div class="stage-primary-actions">
             <button id="btn-play-clip" class="btn btn-primary btn-lg" type="button">
@@ -319,6 +327,10 @@
               Importieren (.json)
               <input id="input-import-backup" type="file" accept="application/json,.json" hidden />
             </label>
+          </div>
+          <div id="hidden-tracks-box" class="hidden-tracks-box" hidden>
+            <span id="hidden-tracks-label" class="card-sub">0 ausgeblendete Songs</span>
+            <button id="btn-restore-hidden" class="btn btn-surface btn-sm" type="button">Alle wiederherstellen</button>
           </div>
         </div>
       </section>

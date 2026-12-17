@@ -6,6 +6,8 @@ import {
   updateState,
   getTrackStartMs,
   setTrackStartMs,
+  hideTrack,
+  clearHiddenTracks,
   exportBackupData,
   importBackupData,
   formatTime,
@@ -46,8 +48,11 @@ const runtime = {
   // Quiz Playback State
   currentStage: 1, // 1 = initialDurationSec (10s), 2 = +stepSec (15s), 3 = +2*stepSec (20s) ...
   isRevealed: false,
+  isStartingPlayback: false,
   isPlayingClip: false,
   isPlayingFull: false,
+  playGeneration: 0,
+  unplayableTrackId: null,
   clipDurationMs: 10000,
   clipEndsAt: 0,
   clipTimerId: null,
@@ -56,6 +61,7 @@ const runtime = {
   // Prep Mode State
   expandedPrepTrackId: null,
   prepSearch: '',
+  prepStartingTrackId: null,
   prepPlayingTrackId: null,
   prepTestTimerId: null,
 
@@ -109,7 +115,9 @@ function getActiveMode() {
 
 function getCurrentTracks() {
   const s = loadState();
-  return runtime.tracksByPlaylist[s.selectedPlaylistId] || [];
+  const raw = runtime.tracksByPlaylist[s.selectedPlaylistId] || [];
+  const hidden = s.hiddenTrackIds || [];
+  return hidden.length ? raw.filter((t) => !hidden.includes(t.id)) : raw;
 }
 
 function ensureSessionForPlaylist(playlistId, tracks) {
@@ -204,11 +212,23 @@ function clearClipTimers() {
 }
 
 async function stopAllPlayback(silent = false) {
+  runtime.playGeneration += 1;
   clearClipTimers();
-  const wasPlaying = runtime.isPlayingClip || runtime.isPlayingFull || Boolean(runtime.prepPlayingTrackId);
+  const wasPlaying =
+    runtime.isPlayingClip ||
+    runtime.isPlayingFull ||
+    runtime.isStartingPlayback ||
+    Boolean(runtime.prepPlayingTrackId) ||
+    Boolean(runtime.prepStartingTrackId);
+
+  runtime.isStartingPlayback = false;
   runtime.isPlayingClip = false;
   runtime.isPlayingFull = false;
+  runtime.prepStartingTrackId = null;
   runtime.prepPlayingTrackId = null;
+
+  renderQuizStage();
+  if (runtime.activeTab === 'prep') renderPrepView();
 
   if (getActiveMode() === 'demo') {
     demoPlayer.pause();
@@ -219,9 +239,6 @@ async function stopAllPlayback(silent = false) {
       if (!silent) showToast(err.message, 'error');
     }
   }
-
-  renderQuizStage();
-  if (runtime.activeTab === 'prep') renderPrepView();
 }
 
 function startCountdownAnimation() {
@@ -261,8 +278,12 @@ async function playCurrentQuizClip(stageToPlay = runtime.currentStage) {
   const track = getCurrentQuizTrack();
   if (!track) return;
 
+  const gen = ++runtime.playGeneration;
+  const isCancelled = () => runtime.playGeneration !== gen;
+
   clearClipTimers();
   runtime.currentStage = stageToPlay;
+  runtime.unplayableTrackId = null;
 
   const startMs = getTrackStartMs(track.id);
   const maxAvailableSec = Math.max(3, Math.floor((track.durationMs - startMs) / 1000));
@@ -271,13 +292,19 @@ async function playCurrentQuizClip(stageToPlay = runtime.currentStage) {
   const durationMs = durationSec * 1000;
 
   runtime.isPlayingFull = false;
+  runtime.isPlayingClip = false;
   runtime.prepPlayingTrackId = null;
+  runtime.prepStartingTrackId = null;
 
   try {
     if (getActiveMode() === 'demo') {
       demoPlayer.play(track, startMs);
     } else {
-      await playTrackAt(track.uri, startMs, loadState().selectedDeviceId);
+      runtime.isStartingPlayback = true;
+      renderQuizStage();
+      await playTrackAt(track.uri, startMs, loadState().selectedDeviceId, isCancelled);
+      if (isCancelled()) return;
+      runtime.isStartingPlayback = false;
     }
 
     runtime.isPlayingClip = true;
@@ -288,8 +315,10 @@ async function playCurrentQuizClip(stageToPlay = runtime.currentStage) {
     startCountdownAnimation();
 
     runtime.clipTimerId = window.setTimeout(async () => {
+      if (isCancelled()) return;
       runtime.isPlayingClip = false;
       clearClipTimers();
+      renderQuizStage();
       if (getActiveMode() === 'demo') {
         demoPlayer.pause();
       } else {
@@ -299,12 +328,16 @@ async function playCurrentQuizClip(stageToPlay = runtime.currentStage) {
           showToast(err.message, 'error');
         }
       }
-      renderQuizStage();
     }, durationMs);
   } catch (err) {
+    if (isCancelled()) return;
+    runtime.isStartingPlayback = false;
     runtime.isPlayingClip = false;
+    if (err.code === 'TRACK_UNPLAYABLE') {
+      runtime.unplayableTrackId = track.id;
+    }
     renderQuizStage();
-    showToast(err.message, 'error', 5000);
+    showToast(err.message, 'error', 5500);
   }
 }
 
@@ -312,25 +345,39 @@ async function playCurrentTrackContinuous() {
   const track = getCurrentQuizTrack();
   if (!track) return;
 
-  if (runtime.isPlayingFull) {
+  if (runtime.isPlayingFull || runtime.isStartingPlayback) {
     await stopAllPlayback();
     return;
   }
 
+  const gen = ++runtime.playGeneration;
+  const isCancelled = () => runtime.playGeneration !== gen;
+
   clearClipTimers();
   runtime.isPlayingClip = false;
+  runtime.unplayableTrackId = null;
   const startMs = getTrackStartMs(track.id);
 
   try {
     if (getActiveMode() === 'demo') {
       demoPlayer.play(track, startMs);
     } else {
-      await playTrackAt(track.uri, startMs, loadState().selectedDeviceId);
+      runtime.isStartingPlayback = true;
+      renderQuizStage();
+      await playTrackAt(track.uri, startMs, loadState().selectedDeviceId, isCancelled);
+      if (isCancelled()) return;
+      runtime.isStartingPlayback = false;
     }
     runtime.isPlayingFull = true;
     renderQuizStage();
   } catch (err) {
-    showToast(err.message, 'error', 5000);
+    if (isCancelled()) return;
+    runtime.isStartingPlayback = false;
+    if (err.code === 'TRACK_UNPLAYABLE') {
+      runtime.unplayableTrackId = track.id;
+    }
+    renderQuizStage();
+    showToast(err.message, 'error', 5500);
   }
 }
 
@@ -374,20 +421,27 @@ async function loadTracksForPlaylist(playlistId, forceReload = false) {
 
   if (mode === 'demo') {
     runtime.tracksByPlaylist[playlistId] = DEMO_TRACKS_BY_PLAYLIST[playlistId] || [];
-    ensureSessionForPlaylist(playlistId, runtime.tracksByPlaylist[playlistId]);
+    ensureSessionForPlaylist(playlistId, getCurrentTracks());
     return;
   }
 
   if (!forceReload && runtime.tracksByPlaylist[playlistId]) {
-    ensureSessionForPlaylist(playlistId, runtime.tracksByPlaylist[playlistId]);
+    ensureSessionForPlaylist(playlistId, getCurrentTracks());
     return;
   }
 
   runtime.loadingTracks = true;
   try {
-    const tracks = await getPlaylistTracks(playlistId);
+    const { tracks, filteredCount } = await getPlaylistTracks(playlistId);
     runtime.tracksByPlaylist[playlistId] = tracks;
-    ensureSessionForPlaylist(playlistId, tracks);
+    ensureSessionForPlaylist(playlistId, getCurrentTracks());
+    if (filteredCount > 0) {
+      showToast(
+        `${filteredCount} nicht abspielbare(r) / lokale(r) Song(s) wurden automatisch ausgeblendet.`,
+        'info',
+        4200
+      );
+    }
   } catch (err) {
     showToast(`Songs konnten nicht geladen werden: ${err.message}`, 'error', 5000);
     runtime.tracksByPlaylist[playlistId] = [];
@@ -526,14 +580,26 @@ function renderQuizStage() {
 
   if (!runtime.isPlayingClip) {
     ringFg.style.strokeDashoffset = '0';
-    $('timer-seconds').textContent = runtime.isPlayingFull ? '▶' : `${currentSec} s`;
-    $('timer-status').textContent = runtime.isPlayingFull
+    $('timer-seconds').textContent = runtime.isStartingPlayback
+      ? '…'
+      : runtime.isPlayingFull
+      ? '▶'
+      : `${currentSec} s`;
+    $('timer-status').textContent = runtime.isStartingPlayback
+      ? `Starte ab ${formatTime(startMs)}…`
+      : runtime.isPlayingFull
       ? 'Song läuft frei weiter'
       : runtime.currentStage === 1
       ? 'Bereit zum Abspielen'
       : `Erweitert auf ${currentSec} Sekunden`;
   } else {
     $('timer-status').textContent = `Läuft ab ${formatTime(startMs)}…`;
+  }
+
+  // Unplayable track warning banner
+  const unplayableBanner = $('unplayable-banner');
+  if (unplayableBanner) {
+    unplayableBanner.hidden = runtime.unplayableTrackId !== track.id;
   }
 
   // Reveal details
@@ -547,9 +613,9 @@ function renderQuizStage() {
   const playBtn = $('btn-play-clip');
   const playLabel = $('label-play-clip');
   const playIcon = $('icon-play-clip');
-  if (runtime.isPlayingClip) {
+  if (runtime.isPlayingClip || runtime.isStartingPlayback) {
     playBtn.classList.add('is-stop');
-    playLabel.textContent = 'Stopp';
+    playLabel.textContent = runtime.isStartingPlayback ? 'Abbrechen…' : 'Stopp';
     playIcon.innerHTML = '<rect x="6" y="6" width="12" height="12" rx="2"/>';
   } else {
     playBtn.classList.remove('is-stop');
@@ -560,7 +626,7 @@ function renderQuizStage() {
   // Escalate (+5s) Button
   const extendBtn = $('btn-extend-clip');
   const extendLabel = $('label-extend-clip');
-  extendBtn.disabled = !canExtendFurther;
+  extendBtn.disabled = !canExtendFurther || runtime.isStartingPlayback;
   if (canExtendFurther) {
     extendLabel.textContent = `Länger: ${nextSec}s (+${state.settings.stepSec}s)`;
   } else {
@@ -642,6 +708,7 @@ function renderPrepView() {
       const isExpanded = runtime.expandedPrepTrackId === track.id;
       const maxStartMs = Math.max(0, track.durationMs - 5000);
       const isTesting = runtime.prepPlayingTrackId === track.id;
+      const isStarting = runtime.prepStartingTrackId === track.id;
       const initSec = state.settings.initialDurationSec;
 
       return `
@@ -681,8 +748,8 @@ function renderPrepView() {
               <button class="nudge-btn" type="button" data-prep-nudge="${escapeHtml(track.id)}" data-delta="10000">+10s</button>
             </div>
             <div class="prep-editor-actions">
-              <button class="btn ${isTesting ? 'btn-primary is-stop' : 'btn-primary'} btn-sm" type="button" data-prep-test="${escapeHtml(track.id)}">
-                ${isTesting ? '■ Stopp' : `▶ ${initSec}s ab ${formatTime(startMs)} testen`}
+              <button class="btn ${isTesting || isStarting ? 'btn-primary is-stop' : 'btn-primary'} btn-sm" type="button" data-prep-test="${escapeHtml(track.id)}" id="prep-test-btn-${escapeHtml(track.id)}">
+                ${isStarting ? 'Starte…' : isTesting ? '■ Stopp' : `▶ ${initSec}s ab ${formatTime(startMs)} testen`}
               </button>
               <button class="btn btn-surface btn-sm" type="button" data-prep-freeplay="${escapeHtml(track.id)}">
                 ▶ Ab 0:00 anhören
@@ -690,10 +757,13 @@ function renderPrepView() {
             </div>
             <div class="prep-capture-row">
               <button class="btn btn-amber btn-sm" type="button" data-prep-capture="${escapeHtml(track.id)}">
-                Aktuelle Stelle als Start setzen
+                Aktuelle Stelle als Start
               </button>
               <button class="btn btn-surface btn-sm" type="button" data-prep-reset="${escapeHtml(track.id)}">
                 0:00
+              </button>
+              <button class="btn btn-danger-subtle btn-sm" type="button" data-prep-hide="${escapeHtml(track.id)}" title="Song dauerhaft aus dem Quiz ausblenden">
+                Ausblenden
               </button>
             </div>
           </div>`
@@ -773,7 +843,7 @@ function renderSetupView() {
     $('spotify-user-plan').textContent =
       auth?.user?.product === 'premium'
         ? 'Spotify Premium aktiv ✓'
-        : `Abo-Status: ${auth?.user?.product || 'verbunden'}`;
+        : 'Spotify Web API verbunden ✓';
     $('btn-spotify-login').textContent = 'Erneut mit Spotify verbinden';
   } else {
     badge.textContent = 'Getrennt';
@@ -810,6 +880,15 @@ function renderSetupView() {
   $('setting-initial-sec').value = String(state.settings.initialDurationSec);
   $('setting-step-sec').value = String(state.settings.stepSec);
   $('setting-tiered-points').checked = Boolean(state.settings.tieredPoints);
+
+  // Hidden tracks restore section
+  const hiddenCount = (state.hiddenTrackIds || []).length;
+  const hiddenBox = $('hidden-tracks-box');
+  if (hiddenBox) {
+    hiddenBox.hidden = hiddenCount === 0;
+    $('hidden-tracks-label').textContent =
+      hiddenCount === 1 ? '1 Song dauerhaft ausgeblendet' : `${hiddenCount} Songs dauerhaft ausgeblendet`;
+  }
 }
 
 function renderQueueModal() {
@@ -869,6 +948,7 @@ function switchTab(tabName) {
   document.querySelectorAll('.nav-item').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.tab === tabName);
   });
+  window.scrollTo(0, 0);
   renderAll();
 }
 
@@ -876,6 +956,7 @@ async function selectPlaylist(playlistId) {
   await stopAllPlayback(true);
   runtime.currentStage = 1;
   runtime.isRevealed = false;
+  runtime.unplayableTrackId = null;
   runtime.expandedPrepTrackId = null;
   updateState({ selectedPlaylistId: playlistId });
   await loadTracksForPlaylist(playlistId);
@@ -922,6 +1003,7 @@ async function advanceToNextSong() {
 
   runtime.currentStage = 1;
   runtime.isRevealed = false;
+  runtime.unplayableTrackId = null;
   renderAll();
 }
 
@@ -984,16 +1066,36 @@ function adjustTeamScore(teamId, delta) {
 
 // ==================== PREP ACTIONS ====================
 
+async function hideTrackAndRefresh(trackId, advanceQuiz = false) {
+  await stopAllPlayback(true);
+  hideTrack(trackId);
+  runtime.unplayableTrackId = null;
+  if (runtime.expandedPrepTrackId === trackId) {
+    runtime.expandedPrepTrackId = null;
+  }
+  const state = loadState();
+  ensureSessionForPlaylist(state.selectedPlaylistId, getCurrentTracks());
+  if (advanceQuiz) {
+    runtime.currentStage = 1;
+    runtime.isRevealed = false;
+  }
+  renderAll();
+  showToast('Song dauerhaft ausgeblendet.', 'success');
+}
+
 async function testPrepTrack(trackId) {
   const track = getCurrentTracks().find((t) => t.id === trackId);
   if (!track) return;
 
-  if (runtime.prepPlayingTrackId === trackId) {
+  if (runtime.prepPlayingTrackId === trackId || runtime.prepStartingTrackId === trackId) {
     await stopAllPlayback();
     return;
   }
 
   await stopAllPlayback(true);
+  const gen = ++runtime.playGeneration;
+  const isCancelled = () => runtime.playGeneration !== gen;
+
   const startMs = getTrackStartMs(trackId);
   const durationMs = loadState().settings.initialDurationSec * 1000;
 
@@ -1001,16 +1103,33 @@ async function testPrepTrack(trackId) {
     if (getActiveMode() === 'demo') {
       demoPlayer.play(track, startMs);
     } else {
-      await playTrackAt(track.uri, startMs, loadState().selectedDeviceId);
+      runtime.prepStartingTrackId = trackId;
+      renderPrepView();
+      await playTrackAt(track.uri, startMs, loadState().selectedDeviceId, isCancelled);
+      if (isCancelled()) return;
+      runtime.prepStartingTrackId = null;
     }
     runtime.prepPlayingTrackId = trackId;
     renderPrepView();
 
     runtime.prepTestTimerId = window.setTimeout(async () => {
+      if (isCancelled()) return;
       await stopAllPlayback(true);
     }, durationMs);
   } catch (err) {
-    showToast(err.message, 'error', 4500);
+    if (isCancelled()) return;
+    runtime.prepStartingTrackId = null;
+    runtime.prepPlayingTrackId = null;
+    renderPrepView();
+    if (err.code === 'TRACK_UNPLAYABLE') {
+      showToast(
+        'Song von Spotify gesperrt / nicht abspielbar – tippe auf „Ausblenden“, um ihn aus dem Quiz zu entfernen.',
+        'error',
+        6000
+      );
+    } else {
+      showToast(err.message, 'error', 4500);
+    }
   }
 }
 
@@ -1019,17 +1138,36 @@ async function freePlayPrepTrack(trackId) {
   if (!track) return;
 
   await stopAllPlayback(true);
+  const gen = ++runtime.playGeneration;
+  const isCancelled = () => runtime.playGeneration !== gen;
+
   try {
     if (getActiveMode() === 'demo') {
       demoPlayer.play(track, 0);
     } else {
-      await playTrackAt(track.uri, 0, loadState().selectedDeviceId);
+      runtime.prepStartingTrackId = trackId;
+      renderPrepView();
+      await playTrackAt(track.uri, 0, loadState().selectedDeviceId, isCancelled);
+      if (isCancelled()) return;
+      runtime.prepStartingTrackId = null;
     }
     runtime.prepPlayingTrackId = trackId;
     renderPrepView();
-    showToast('Song läuft ab 0:00. Tippe an der gewünschten Stelle auf „Aktuelle Stelle als Start setzen“.', 'info', 4200);
+    showToast('Song läuft ab 0:00. Tippe an der gewünschten Stelle auf „Aktuelle Stelle als Start“.', 'info', 4200);
   } catch (err) {
-    showToast(err.message, 'error', 4500);
+    if (isCancelled()) return;
+    runtime.prepStartingTrackId = null;
+    runtime.prepPlayingTrackId = null;
+    renderPrepView();
+    if (err.code === 'TRACK_UNPLAYABLE') {
+      showToast(
+        'Song von Spotify gesperrt / nicht abspielbar – tippe auf „Ausblenden“, um ihn aus dem Quiz zu entfernen.',
+        'error',
+        6000
+      );
+    } else {
+      showToast(err.message, 'error', 4500);
+    }
   }
 }
 
@@ -1083,7 +1221,7 @@ function bindEvents() {
 
   // Live Quiz Controls
   $('btn-play-clip').addEventListener('click', () => {
-    if (runtime.isPlayingClip) {
+    if (runtime.isPlayingClip || runtime.isStartingPlayback) {
       stopAllPlayback();
     } else {
       playCurrentQuizClip(runtime.currentStage);
@@ -1092,6 +1230,11 @@ function bindEvents() {
 
   $('btn-extend-clip').addEventListener('click', () => {
     playCurrentQuizClip(runtime.currentStage + 1);
+  });
+
+  $('btn-hide-current-track').addEventListener('click', () => {
+    const track = getCurrentQuizTrack();
+    if (track) hideTrackAndRefresh(track.id, true);
   });
 
   $('btn-reset-stage').addEventListener('click', async () => {
@@ -1141,6 +1284,7 @@ function bindEvents() {
     }));
     runtime.currentStage = 1;
     runtime.isRevealed = false;
+    runtime.unplayableTrackId = null;
     $('queue-modal').hidden = true;
     renderAll();
   });
@@ -1233,6 +1377,12 @@ function bindEvents() {
       setTrackStartMs(resetBtn.dataset.prepReset, 0);
       renderPrepView();
       showToast('Startzeit auf 0:00 zurückgesetzt.');
+      return;
+    }
+
+    const hideBtn = e.target.closest('[data-prep-hide]');
+    if (hideBtn) {
+      hideTrackAndRefresh(hideBtn.dataset.prepHide, false);
     }
   });
 
@@ -1249,6 +1399,11 @@ function bindEvents() {
     if (pill) {
       pill.textContent = formatTime(ms);
       pill.classList.toggle('custom', ms > 0);
+    }
+    const testBtn = $(`prep-test-btn-${id}`);
+    if (testBtn && runtime.prepPlayingTrackId !== id && runtime.prepStartingTrackId !== id) {
+      const initSec = loadState().settings.initialDurationSec;
+      testBtn.textContent = `▶ ${initSec}s ab ${formatTime(ms)} testen`;
     }
   });
 
@@ -1385,6 +1540,14 @@ function bindEvents() {
       showToast(`Import fehlgeschlagen: ${err.message}`, 'error');
     }
     e.target.value = '';
+  });
+
+  $('btn-restore-hidden').addEventListener('click', () => {
+    clearHiddenTracks();
+    const state = loadState();
+    ensureSessionForPlaylist(state.selectedPlaylistId, getCurrentTracks());
+    renderAll();
+    showToast('Alle ausgeblendeten Songs wurden wiederhergestellt.', 'success');
   });
 }
 

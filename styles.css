@@ -730,6 +730,33 @@ body {
   white-space: nowrap;
 }
 
+.unplayable-banner {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  margin-bottom: 12px;
+  border-radius: var(--radius-sm);
+  background: var(--red-tint);
+  border: 1px solid rgba(224, 90, 79, 0.35);
+}
+
+.unplayable-banner p {
+  margin: 0;
+  font-size: 0.84rem;
+  color: #ffdcd8;
+}
+
+.hidden-tracks-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
 /* ==================== QUICK SCOREBOARD ==================== */
 
 .quick-scoreboard {

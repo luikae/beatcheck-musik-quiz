@@ -38,6 +38,8 @@ const DEFAULT_STATE = {
   ],
   // Pro Playlist-ID: { order: string[], currentIndex: number, playedIds: string[], shuffled: boolean }
   sessions: {},
+  // Manuell oder nach Fehler dauerhaft ausgeblendete (z. B. gesperrte) Track-IDs
+  hiddenTrackIds: [],
 };
 
 let stateCache = null;
@@ -70,6 +72,7 @@ export function loadState() {
         ? parsed.teams
         : deepClone(DEFAULT_STATE.teams),
       sessions: parsed.sessions || {},
+      hiddenTrackIds: Array.isArray(parsed.hiddenTrackIds) ? parsed.hiddenTrackIds : [],
     };
     return stateCache;
   } catch (err) {
@@ -112,17 +115,41 @@ export function setTrackStartMs(trackId, ms) {
   }));
 }
 
+export function isTrackHidden(trackId) {
+  const state = loadState();
+  return state.hiddenTrackIds.includes(trackId);
+}
+
+export function hideTrack(trackId) {
+  if (!trackId) return loadState();
+  return updateState((s) => {
+    if (s.hiddenTrackIds.includes(trackId)) return s;
+    return {
+      ...s,
+      hiddenTrackIds: [...s.hiddenTrackIds, trackId],
+    };
+  });
+}
+
+export function clearHiddenTracks() {
+  return updateState((s) => ({
+    ...s,
+    hiddenTrackIds: [],
+  }));
+}
+
 export function exportBackupData() {
   const s = loadState();
   const payload = {
     app: 'BeatCheck Quiz',
-    version: 1,
+    version: 2,
     exportedAt: new Date().toISOString(),
     clientId: s.clientId,
     startTimes: s.startTimes,
     settings: s.settings,
     teams: s.teams,
     sessions: s.sessions,
+    hiddenTrackIds: s.hiddenTrackIds,
   };
   return JSON.stringify(payload, null, 2);
 }
@@ -133,6 +160,12 @@ export function importBackupData(jsonText) {
     throw new Error('Ungültige Backup-Datei.');
   }
   const current = loadState();
+  const mergedHidden = Array.from(
+    new Set([
+      ...(current.hiddenTrackIds || []),
+      ...(Array.isArray(parsed.hiddenTrackIds) ? parsed.hiddenTrackIds : []),
+    ])
+  );
   const merged = {
     ...current,
     clientId: typeof parsed.clientId === 'string' && parsed.clientId.trim()
@@ -151,6 +184,7 @@ export function importBackupData(jsonText) {
       ...current.sessions,
       ...(parsed.sessions && typeof parsed.sessions === 'object' ? parsed.sessions : {}),
     },
+    hiddenTrackIds: mergedHidden,
   };
   saveState(merged);
   return merged;
