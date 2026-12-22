@@ -1,14 +1,14 @@
-// sw.js — Leichtgewichtiger Service Worker für Offline-App-Shell (Spotify API bleibt immer live)
+// sw.js — Leichtgewichtiger Service Worker (Network-First mit no-cache gegen veraltete Assets)
 
-const CACHE_NAME = 'beatcheck-shell-v4';
+const CACHE_NAME = 'beatcheck-shell-v5';
 const SHELL_ASSETS = [
   './',
   './index.html',
-  './styles.css',
-  './app.js',
-  './spotify.js',
-  './storage.js',
-  './demo.js',
+  './styles.css?v=5',
+  './app.js?v=5',
+  './spotify.js?v=5',
+  './storage.js?v=5',
+  './demo.js?v=5',
   './manifest.webmanifest',
   './assets/icon-192.png',
   './assets/icon-512.png',
@@ -39,7 +39,7 @@ self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
 
   event.respondWith(
-    fetch(event.request)
+    fetch(event.request, { cache: 'no-cache' })
       .then((resp) => {
         if (resp && resp.ok) {
           const clone = resp.clone();
