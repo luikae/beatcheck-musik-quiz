@@ -1553,11 +1553,40 @@ function bindEvents() {
     renderAll();
     showToast('Alle ausgeblendeten Songs wurden wiederhergestellt.', 'success');
   });
+
+  $('btn-lock-app').addEventListener('click', async () => {
+    await stopAllPlayback(true);
+    localStorage.removeItem(GATE_STORAGE_KEY);
+    $('app-shell').hidden = true;
+    $('access-gate').hidden = false;
+    $('gate-input').value = '';
+    $('gate-error').hidden = true;
+    $('gate-input').focus();
+  });
 }
 
-// ==================== INITIALIZATION ====================
+// ==================== PRIVATE ACCESS GATE ====================
 
-async function init() {
+const GATE_STORAGE_KEY = 'beatcheck_gate_unlocked_v1';
+const GATE_SALT = '156cc6c3413343b0804921255287df7e';
+const GATE_HASH = '8110747cbeb7eb027542f2c2b639461bf6c71d2fadbeb3b8e562d365402697e2';
+
+let appInitialized = false;
+
+async function sha256Hex(text) {
+  const bytes = new TextEncoder().encode(text);
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+async function initApp() {
+  if (appInitialized) {
+    renderAll();
+    return;
+  }
+  appInitialized = true;
   bindEvents();
 
   // Service Worker registrieren (PWA)
@@ -1584,4 +1613,65 @@ async function init() {
   await loadPlaylistsAndTracks(true);
 }
 
-init();
+function showUnlockedApp() {
+  $('access-gate').hidden = true;
+  $('app-shell').hidden = false;
+  initApp();
+}
+
+function initAccessGate() {
+  const inputEl = $('gate-input');
+  const unlockBtn = $('btn-gate-unlock');
+  const toggleBtn = $('btn-gate-toggle');
+  const errorEl = $('gate-error');
+
+  toggleBtn.addEventListener('click', () => {
+    const isPassword = inputEl.type === 'password';
+    inputEl.type = isPassword ? 'text' : 'password';
+    toggleBtn.title = isPassword ? 'Code verbergen' : 'Code anzeigen';
+  });
+
+  const attemptUnlock = async () => {
+    const normalized = inputEl.value.trim().toLowerCase();
+    if (!normalized) {
+      errorEl.textContent = 'Bitte gib den Zugangscode ein.';
+      errorEl.hidden = false;
+      return;
+    }
+
+    unlockBtn.disabled = true;
+    errorEl.hidden = true;
+
+    try {
+      const candidateHash = await sha256Hex(`${GATE_SALT}:${normalized}`);
+      if (candidateHash === GATE_HASH) {
+        localStorage.setItem(GATE_STORAGE_KEY, GATE_HASH);
+        inputEl.value = '';
+        showUnlockedApp();
+      } else {
+        await new Promise((r) => window.setTimeout(r, 350));
+        errorEl.textContent = 'Zugangscode stimmt nicht.';
+        errorEl.hidden = false;
+        inputEl.select();
+      }
+    } finally {
+      unlockBtn.disabled = false;
+    }
+  };
+
+  unlockBtn.addEventListener('click', attemptUnlock);
+  inputEl.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      attemptUnlock();
+    }
+  });
+
+  if (localStorage.getItem(GATE_STORAGE_KEY) === GATE_HASH) {
+    showUnlockedApp();
+  } else {
+    inputEl.focus();
+  }
+}
+
+initAccessGate();

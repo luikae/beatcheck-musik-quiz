@@ -80,6 +80,68 @@ body {
   border: 0;
 }
 
+/* ==================== PRIVATE ACCESS GATE ==================== */
+
+.access-gate {
+  min-height: 100dvh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.gate-card {
+  width: 100%;
+  max-width: 390px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 28px 22px 24px;
+  box-shadow: var(--shadow-card), var(--highlight-top);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 14px;
+}
+
+.gate-logo {
+  border-radius: 15px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+}
+
+.gate-title {
+  margin: 2px 0 0;
+  font-family: var(--font-display);
+  font-size: 1.35rem;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+
+.gate-sub {
+  margin: -6px 0 4px;
+  font-size: 0.86rem;
+  color: var(--text-secondary);
+}
+
+.gate-input-row {
+  width: 100%;
+  display: flex;
+  gap: 8px;
+}
+
+.gate-input-row .text-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.gate-error {
+  margin: -4px 0 0;
+  font-size: 0.84rem;
+  font-weight: 500;
+  color: #f69c95;
+}
+
 /* ==================== LAYOUT SHELL ==================== */
 
 .app-shell {
