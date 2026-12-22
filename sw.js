@@ -1,6 +1,6 @@
 // sw.js — Leichtgewichtiger Service Worker für Offline-App-Shell (Spotify API bleibt immer live)
 
-const CACHE_NAME = 'beatcheck-shell-v2';
+const CACHE_NAME = 'beatcheck-shell-v3';
 const SHELL_ASSETS = [
   './',
   './index.html',

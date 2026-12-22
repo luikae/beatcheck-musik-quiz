@@ -646,6 +646,11 @@ function renderQuizStage() {
   renderQuickScoreboard();
 }
 
+function getTeamColorClass(color) {
+  const idx = TEAM_COLORS.indexOf(color);
+  return `team-color-${idx >= 0 ? idx : 0}`;
+}
+
 function renderQuickScoreboard() {
   const state = loadState();
   const container = $('quiz-teams-list');
@@ -661,7 +666,7 @@ function renderQuickScoreboard() {
       (team) => `
       <div class="quick-team-row">
         <div class="quick-team-identity">
-          <span class="team-dot" style="background:${escapeHtml(team.color)}"></span>
+          <span class="team-dot ${getTeamColorClass(team.color)}"></span>
           <span class="quick-team-name">${escapeHtml(team.name)}</span>
         </div>
         <div class="quick-team-controls">
@@ -778,11 +783,10 @@ function renderTeamsView() {
   const state = loadState();
   const picker = $('team-color-picker');
   picker.innerHTML = TEAM_COLORS.map(
-    (c) => `
+    (c, idx) => `
     <button
       type="button"
-      class="color-swatch ${c === runtime.newTeamColor ? 'selected' : ''}"
-      style="background:${c}"
+      class="color-swatch team-color-${idx} ${c === runtime.newTeamColor ? 'selected' : ''}"
       data-pick-color="${c}"
       aria-label="Farbe wählen"
     ></button>`
@@ -802,7 +806,7 @@ function renderTeamsView() {
       <div class="team-manage-card">
         <div class="team-manage-info">
           <span class="team-rank-badge ${idx === 0 && team.score > 0 ? 'first' : ''}">${idx + 1}</span>
-          <span class="team-dot" style="background:${escapeHtml(team.color)}"></span>
+          <span class="team-dot ${getTeamColorClass(team.color)}"></span>
           <span class="team-manage-name">${escapeHtml(team.name)}</span>
         </div>
         <div class="quick-team-controls">

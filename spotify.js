@@ -78,6 +78,9 @@ export async function startSpotifyLogin(clientId) {
   if (!trimmed) {
     throw new Error('Bitte gib zuerst deine Spotify Client-ID ein.');
   }
+  if (!/^[a-zA-Z0-9]{16,64}$/.test(trimmed)) {
+    throw new Error('Ungültiges Client-ID-Format. Bitte kopiere die 32-stellige Client ID aus dem Spotify Dashboard.');
+  }
 
   const verifier = generateRandomString(64);
   const state = generateRandomString(24);
@@ -125,7 +128,7 @@ export async function handleSpotifyCallbackIfPresent(clientId) {
   if (!verifier) {
     throw new Error('PKCE-Prüfcode fehlt. Bitte starte den Spotify-Login erneut.');
   }
-  if (expectedState && returnedState !== expectedState) {
+  if (!expectedState || !returnedState || returnedState !== expectedState) {
     throw new Error('Sicherheitsprüfung (OAuth State) fehlgeschlagen. Bitte erneut anmelden.');
   }
 
@@ -286,6 +289,16 @@ export async function getCurrentUser() {
   return spotifyFetch('/me');
 }
 
+function safeHttpsUrl(url) {
+  if (typeof url !== 'string' || !url.startsWith('https://')) return '';
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === 'https:' ? parsed.toString() : '';
+  } catch {
+    return '';
+  }
+}
+
 export async function getUserPlaylists() {
   const playlists = [];
   let nextUrl = '/me/playlists?limit=50';
@@ -300,7 +313,7 @@ export async function getUserPlaylists() {
         id: pl.id,
         name: pl.name || 'Unbenannte Playlist',
         description: pl.description || '',
-        image: pl.images?.[0]?.url || '',
+        image: safeHttpsUrl(pl.images?.[0]?.url),
         ownerName: pl.owner?.display_name || pl.owner?.id || '',
         total: pl.items?.total ?? pl.tracks?.total ?? 0,
       });
@@ -330,7 +343,7 @@ function normalizeTrackEntry(entry) {
       album: raw.album?.name || '',
       year: raw.album?.release_date ? raw.album.release_date.slice(0, 4) : '',
       durationMs: raw.duration_ms,
-      cover: raw.album?.images?.[0]?.url || raw.album?.images?.[1]?.url || '',
+      cover: safeHttpsUrl(raw.album?.images?.[0]?.url || raw.album?.images?.[1]?.url),
     },
     skippedUnplayable: false,
   };

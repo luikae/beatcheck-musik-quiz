@@ -1,0 +1,7 @@
+# Keine Secrets, lokalen Backups oder Editor-Dateien committen
+.env
+.env.*
+*.local
+beatcheck-quiz-backup-*.json
+.DS_Store
+Thumbs.db

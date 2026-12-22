@@ -154,35 +154,100 @@ export function exportBackupData() {
   return JSON.stringify(payload, null, 2);
 }
 
+const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+function sanitizeStartTimes(obj) {
+  const out = {};
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return out;
+  for (const [key, val] of Object.entries(obj)) {
+    if (FORBIDDEN_KEYS.has(key) || typeof key !== 'string' || key.length > 80) continue;
+    if (typeof val === 'number' && Number.isFinite(val) && val >= 0 && val <= 7200000) {
+      out[key] = Math.round(val);
+    }
+  }
+  return out;
+}
+
+function sanitizeTeams(list) {
+  if (!Array.isArray(list)) return null;
+  const cleaned = [];
+  for (const item of list.slice(0, 30)) {
+    if (!item || typeof item !== 'object') continue;
+    const name = typeof item.name === 'string' ? item.name.trim().slice(0, 32) : '';
+    if (!name) continue;
+    const color = TEAM_COLORS.includes(item.color) ? item.color : TEAM_COLORS[cleaned.length % TEAM_COLORS.length];
+    const score = typeof item.score === 'number' && Number.isFinite(item.score)
+      ? Math.max(0, Math.min(9999, Math.round(item.score)))
+      : 0;
+    const id = typeof item.id === 'string' && item.id.length <= 64 ? item.id : `team-${Date.now()}-${cleaned.length}`;
+    cleaned.push({ id, name, score, color });
+  }
+  return cleaned.length > 0 ? cleaned : null;
+}
+
+function sanitizeSessions(obj) {
+  const out = {};
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return out;
+  for (const [playlistId, sess] of Object.entries(obj)) {
+    if (FORBIDDEN_KEYS.has(playlistId) || typeof playlistId !== 'string' || playlistId.length > 80) continue;
+    if (!sess || typeof sess !== 'object' || !Array.isArray(sess.order)) continue;
+    const order = sess.order.filter((id) => typeof id === 'string' && id.length <= 80).slice(0, 500);
+    const playedIds = Array.isArray(sess.playedIds)
+      ? sess.playedIds.filter((id) => typeof id === 'string' && order.includes(id))
+      : [];
+    const currentIndex = typeof sess.currentIndex === 'number' && Number.isFinite(sess.currentIndex)
+      ? Math.max(0, Math.min(Math.max(0, order.length - 1), Math.floor(sess.currentIndex)))
+      : 0;
+    out[playlistId] = { order, playedIds, currentIndex, shuffled: Boolean(sess.shuffled) };
+  }
+  return out;
+}
+
 export function importBackupData(jsonText) {
+  if (typeof jsonText !== 'string' || jsonText.length > 2_000_000) {
+    throw new Error('Backup-Datei ist zu groß oder ungültig.');
+  }
   const parsed = JSON.parse(jsonText);
-  if (!parsed || typeof parsed !== 'object') {
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
     throw new Error('Ungültige Backup-Datei.');
   }
   const current = loadState();
-  const mergedHidden = Array.from(
-    new Set([
-      ...(current.hiddenTrackIds || []),
-      ...(Array.isArray(parsed.hiddenTrackIds) ? parsed.hiddenTrackIds : []),
-    ])
-  );
+  const safeClientId =
+    typeof parsed.clientId === 'string' && /^[a-zA-Z0-9]{16,64}$/.test(parsed.clientId.trim())
+      ? parsed.clientId.trim()
+      : current.clientId;
+
+  const incomingHidden = Array.isArray(parsed.hiddenTrackIds)
+    ? parsed.hiddenTrackIds.filter((id) => typeof id === 'string' && id.length <= 80).slice(0, 1000)
+    : [];
+  const mergedHidden = Array.from(new Set([...(current.hiddenTrackIds || []), ...incomingHidden]));
+
+  const incomingSettings = parsed.settings && typeof parsed.settings === 'object' ? parsed.settings : {};
+  const initialDurationSec =
+    typeof incomingSettings.initialDurationSec === 'number' && Number.isFinite(incomingSettings.initialDurationSec)
+      ? Math.min(60, Math.max(3, Math.round(incomingSettings.initialDurationSec)))
+      : current.settings.initialDurationSec;
+  const stepSec =
+    typeof incomingSettings.stepSec === 'number' && Number.isFinite(incomingSettings.stepSec)
+      ? Math.min(30, Math.max(1, Math.round(incomingSettings.stepSec)))
+      : current.settings.stepSec;
+  const tieredPoints =
+    typeof incomingSettings.tieredPoints === 'boolean'
+      ? incomingSettings.tieredPoints
+      : current.settings.tieredPoints;
+
   const merged = {
     ...current,
-    clientId: typeof parsed.clientId === 'string' && parsed.clientId.trim()
-      ? parsed.clientId.trim()
-      : current.clientId,
+    clientId: safeClientId,
     startTimes: {
       ...current.startTimes,
-      ...(parsed.startTimes && typeof parsed.startTimes === 'object' ? parsed.startTimes : {}),
+      ...sanitizeStartTimes(parsed.startTimes),
     },
-    settings: {
-      ...current.settings,
-      ...(parsed.settings && typeof parsed.settings === 'object' ? parsed.settings : {}),
-    },
-    teams: Array.isArray(parsed.teams) && parsed.teams.length > 0 ? parsed.teams : current.teams,
+    settings: { initialDurationSec, stepSec, tieredPoints },
+    teams: sanitizeTeams(parsed.teams) || current.teams,
     sessions: {
       ...current.sessions,
-      ...(parsed.sessions && typeof parsed.sessions === 'object' ? parsed.sessions : {}),
+      ...sanitizeSessions(parsed.sessions),
     },
     hiddenTrackIds: mergedHidden,
   };

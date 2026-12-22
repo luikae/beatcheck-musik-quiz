@@ -4,16 +4,16 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>BeatCheck – Spotify Musik-Quiz</title>
-  <meta name="description" content="Dein persönliches Spotify Musik-Quiz: Eigene Startzeiten festlegen, Songs ab 10 Sekunden stufenweise länger abspielen (10s → 15s → 20s …), Auflösung schützen und Team-Punkte zählen." />
+  <meta name="description" content="Privates Spotify Musik-Quiz mit eigenen Startzeiten und stufenweiser Spielzeit-Steigerung." />
+  <meta name="robots" content="noindex, nofollow, noarchive" />
+  <meta name="referrer" content="no-referrer" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https://i.scdn.co https://*.scdn.co https://*.spotifycdn.com https://mosaic.scdn.co; connect-src 'self' https://api.spotify.com https://accounts.spotify.com; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'" />
   <meta name="theme-color" content="#131210" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" type="image/png" href="./assets/icon-192.png" />
   <link rel="apple-touch-icon" href="./assets/icon-512.png" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
@@ -61,7 +61,7 @@
             <span id="quiz-played-count" class="progress-sub">0 gespielt</span>
           </div>
           <div class="progress-track" aria-hidden="true">
-            <div id="quiz-progress-fill" class="progress-fill" style="width: 0%"></div>
+            <div id="quiz-progress-fill" class="progress-fill"></div>
           </div>
         </div>
 
